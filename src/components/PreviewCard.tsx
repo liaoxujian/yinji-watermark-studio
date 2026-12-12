@@ -48,13 +48,19 @@ export const PreviewCard: React.FC<PreviewCardProps> = ({
         const targetW = Math.max(1, Math.round(img.naturalWidth * scale * dpr));
         const targetH = Math.max(1, Math.round(img.naturalHeight * scale * dpr));
 
-        await renderWatermarkedCanvas(img, watermark, settings, canvas, {
+        const frame = document.createElement('canvas');
+        await renderWatermarkedCanvas(img, watermark, settings, frame, {
           targetWidth: targetW,
           targetHeight: targetH,
           fillOpaqueBackground: settings.exportFormat === 'jpg',
         });
+        // An older SVG may finish decoding after the user changes photo or slider.
+        if (cancelled) return;
+        canvas.width = targetW;
+        canvas.height = targetH;
+        canvas.getContext('2d')?.drawImage(frame, 0, 0);
       } catch {
-        // Ignore transient decode cancel
+        if (!cancelled) canvas.width = 0;
       }
     })();
 
@@ -106,7 +112,7 @@ export const PreviewCard: React.FC<PreviewCardProps> = ({
               </svg>
             </span>
             <span className="empty-stage-title">点击或拖拽导入批量照片</span>
-            <span className="empty-stage-hint">纯本地内存处理 · 不上传服务器 · 原图分辨率无损导出</span>
+            <span className="empty-stage-hint">纯本地内存处理 · 不上传服务器 · 原尺寸导出 · PNG 无损</span>
           </button>
         )}
       </div>

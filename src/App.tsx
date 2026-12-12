@@ -90,6 +90,7 @@ export const App: React.FC = () => {
 
   const handleImportPhotos = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
+    const total = fileList.length;
     const files = Array.from(fileList).filter((f) =>
       f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|heic|bmp)$/i.test(f.name)
     );
@@ -111,7 +112,7 @@ export const App: React.FC = () => {
           naturalHeight: img.naturalHeight,
         });
       } catch {
-        showToast(`跳过无法解码的文件：${file.name}`);
+        // Summarize skipped photos after the whole batch has finished.
       }
     }
 
@@ -119,8 +120,11 @@ export const App: React.FC = () => {
       const hadPhotos = photosRef.current.length > 0;
       setPhotos((prev) => [...prev, ...decoded]);
       if (!hadPhotos) setActivePhotoIdx(0);
-      showToast(`已导入 ${decoded.length} 张照片`);
     }
+    const skipped = total - decoded.length;
+    showToast(skipped
+      ? `已导入 ${decoded.length} 张，跳过 ${skipped} 张（格式不支持或文件损坏）`
+      : `已导入 ${decoded.length} 张照片`);
   };
 
   const handleRemovePhoto = (id: string) => {
@@ -168,7 +172,9 @@ export const App: React.FC = () => {
       setWatermarks((prev) => [...prev, ...added]);
       const lastAdded = added[added.length - 1];
       updateSettings((prev) => ({ ...prev, activeWatermarkId: lastAdded.id }));
-      showToast(`已保存水印「${lastAdded.name}」`);
+      showToast(added.length === files.length
+        ? `已保存水印「${lastAdded.name}」`
+        : `已保存 ${added.length} 个水印，跳过 ${files.length - added.length} 个无效文件`);
     }
   };
 

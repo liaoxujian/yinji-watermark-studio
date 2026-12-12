@@ -54,9 +54,12 @@ export function computeWatermarkRect(
 ): WatermarkRect {
   const shortSide = Math.min(imgW, imgH);
   const aspect = wmW > 0 && wmH > 0 ? wmW / wmH : 1;
-  const width = Math.max(1, Math.round(shortSide * (sizePercent / 100)));
-  const height = Math.max(1, Math.round(width / aspect));
   const margin = Math.round(shortSide * 0.045);
+  const requested = Math.max(1, Math.round(shortSide * (sizePercent / 100)));
+  // Keep even narrow vertical marks entirely inside the photo.
+  const maxHeight = Math.max(1, imgH - margin * 2);
+  const height = Math.max(1, Math.min(maxHeight, Math.round(requested / aspect)));
+  const width = Math.max(1, Math.min(requested, Math.round(maxHeight * aspect)));
 
   if (position === 'center') {
     return {

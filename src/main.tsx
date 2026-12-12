@@ -4,7 +4,7 @@ import './styles/app.css';
 import { App } from './App';
 
 if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-  window.addEventListener('load', () => {
+  window.addEventListener('DOMContentLoaded', () => {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
       // Ignore SW failure in restricted preview contexts
     });

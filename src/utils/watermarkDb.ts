@@ -58,10 +58,16 @@ export async function saveWatermarkFile(file: File): Promise<StoredWatermark> {
 
   if (isSvg) {
     svgText = await file.text();
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    if (doc.documentElement.localName !== 'svg' || doc.querySelector('parsererror')) {
+      throw new Error('SVG 文件无效，请重新选择水印');
+    }
     const dims = parseSvgDimensions(svgText);
     naturalWidth = dims.width;
     naturalHeight = dims.height;
     blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    // Confirm browser support before persisting and switching the active mark.
+    await loadImageFromBlob(blob);
   } else {
     blob = new Blob([await file.arrayBuffer()], { type: 'image/png' });
     const img = await loadImageFromBlob(blob);
