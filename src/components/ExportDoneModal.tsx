@@ -13,7 +13,7 @@ export const ExportDoneModal: React.FC<ExportDoneModalProps> = ({
   onClose,
   onToast,
 }) => {
-  const showShare = canShareFilesToAlbum(result.files);
+  const showShare = result.motionPhotoCount === 0 && canShareFilesToAlbum(result.files);
   const formatLabel = result.format === 'png' ? '无损 PNG ' : '原画 JPG (98%) ';
 
   const handleDownloadAgain = () => {
@@ -60,7 +60,9 @@ export const ExportDoneModal: React.FC<ExportDoneModalProps> = ({
         </div>
 
         <p className="modal-desc">
-          已按每张照片原始物理分辨率完成{formatLabel}合成并自动触发下载。若手机浏览器未自动弹出保存，可点击下方按钮：
+          {result.motionPhotoCount > 0
+            ? `已导出 ${result.motionPhotoCount} 张实况 JPG。${result.count > result.motionPhotoCount ? `其余照片为${formatLabel.trim()}。` : ''}如相册未显示实况，请先解压（如有 ZIP），再用文件管理器把 JPG 原样移到 DCIM/Camera。`
+            : `已按原始像素尺寸完成${formatLabel}合成。若浏览器未自动下载，可点击下方按钮。`}
         </p>
 
         <div className="modal-actions">

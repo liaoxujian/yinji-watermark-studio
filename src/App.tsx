@@ -10,6 +10,7 @@ import type {
 } from './types';
 import { loadSettings, saveSettings } from './utils/settingsStore';
 import { deleteWatermark, listWatermarks, saveWatermarkFile } from './utils/watermarkDb';
+import { detectOppoMotionPhoto } from './utils/oppoMotionPhoto';
 import { loadImageFromBlob } from './utils/renderer';
 import { exportAllPhotos } from './utils/exporter';
 import { PreviewCard } from './components/PreviewCard';
@@ -106,6 +107,7 @@ export const App: React.FC = () => {
         decoded.push({
           id: `ph_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           file,
+          motionPhoto: await detectOppoMotionPhoto(file),
           name: file.name,
           previewUrl: URL.createObjectURL(file),
           naturalWidth: img.naturalWidth,
@@ -201,6 +203,9 @@ export const App: React.FC = () => {
 
   const activeWatermark = watermarks.find((w) => w.id === settings.activeWatermarkId) || null;
 
+  const motionPhotoCount = photos.filter((photo) => photo.motionPhoto && photo.motionPhoto !== 'unsupported').length;
+  const unsupportedMotionCount = photos.filter((photo) => photo.motionPhoto === 'unsupported').length;
+
   const handleExport = async () => {
     if (photos.length === 0) {
       showToast('请先批量导图');
@@ -255,6 +260,31 @@ export const App: React.FC = () => {
             void handleImportPhotos(files);
           }}
         />
+
+        {(motionPhotoCount > 0 || unsupportedMotionCount > 0) && (
+          <section className="studio-card motion-export">
+            <label>
+              <input
+                type="checkbox"
+                checked={settings.preserveOppoMotion}
+                disabled={exportProgress !== null}
+                onChange={(event) => {
+                  const preserveOppoMotion = event.currentTarget.checked;
+                  updateSettings((prev) => ({ ...prev, preserveOppoMotion }));
+                }}
+              />
+              保留 OPPO 实况（仅封面加水印）
+            </label>
+            <p>
+              {settings.preserveOppoMotion
+                ? `${motionPhotoCount} 张实况将导出为动态 JPG，原视频和声音不变。封面原尺寸重新编码，不保留 HDR 和原始拍摄信息。普通照片按底部所选格式导出。`
+                : '本批次只导出带水印的静态图片。'}
+            </p>
+            {settings.preserveOppoMotion && unsupportedMotionCount > 0 && (
+              <p>有 {unsupportedMotionCount} 张实况格式暂不支持。请先移除这些照片，或关闭保留实况后统一导出静态图。</p>
+            )}
+          </section>
+        )}
 
         {/* Lower Control Card */}
         <ControlCard

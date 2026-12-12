@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sizePercent: 24,
   opacityPercent: 95,
   exportFormat: 'png',
+  preserveOppoMotion: true,
 };
 
 function clamp(val: number, min: number, max: number): number {
@@ -42,6 +43,7 @@ export function loadSettings(): AppSettings {
         typeof parsed.opacityPercent === 'number'
           ? clamp(parsed.opacityPercent, 10, 100)
           : DEFAULT_SETTINGS.opacityPercent,
+      preserveOppoMotion: parsed.preserveOppoMotion !== false,
       exportFormat: isValidFormat(parsed.exportFormat)
         ? parsed.exportFormat
         : DEFAULT_SETTINGS.exportFormat,

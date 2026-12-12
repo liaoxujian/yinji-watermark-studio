@@ -1,3 +1,5 @@
+import type { OppoMotionPhoto } from './utils/oppoMotionPhoto';
+
 export type WatermarkPosition = 'center' | 'bottom-left' | 'bottom-right';
 export type ExportFormat = 'png' | 'jpg';
 
@@ -19,6 +21,7 @@ export interface WatermarkView extends StoredWatermark {
 export interface PhotoItem {
   id: string;
   file: File;
+  motionPhoto: OppoMotionPhoto | 'unsupported' | null;
   name: string;
   previewUrl: string;
   naturalWidth: number;
@@ -30,6 +33,7 @@ export interface AppSettings {
   position: WatermarkPosition;
   sizePercent: number;
   opacityPercent: number;
+  preserveOppoMotion: boolean;
   exportFormat: ExportFormat;
 }
 
@@ -46,4 +50,5 @@ export interface ExportResult {
   singleFilename?: string;
   format: ExportFormat;
   count: number;
+  motionPhotoCount: number;
 }

@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { rebuildOppoMotionPhoto } from './oppoMotionPhoto';
 import type {
   AppSettings,
   ExportProgress,
@@ -65,10 +66,13 @@ export async function exportAllPhotos(
     throw new Error('请先导入照片');
   }
 
+  const unsupported = photos.find((photo) => photo.motionPhoto === 'unsupported');
+  if (settings.preserveOppoMotion && unsupported) {
+    throw new Error('有实况照片暂不兼容，请移除后重试或关闭保留实况');
+  }
+
+  let motionPhotoCount = 0;
   const isJpg = settings.exportFormat === 'jpg';
-  const mime = isJpg ? 'image/jpeg' : 'image/png';
-  const ext = isJpg ? 'jpg' : 'png';
-  const quality = isJpg ? 0.98 : undefined;
 
   let preloadedPngWatermark: HTMLImageElement | undefined;
   if (watermark && watermark.mimeType === 'image/png') {
@@ -84,6 +88,9 @@ export async function exportAllPhotos(
     await new Promise((r) => setTimeout(r, 16));
 
     const item = photos[i];
+    const motion = settings.preserveOppoMotion && item.motionPhoto !== 'unsupported' ? item.motionPhoto : null;
+    const asJpeg = isJpg || Boolean(motion);
+    const mime = asJpeg ? 'image/jpeg' : 'image/png';
     const photoImg = await loadImageFromBlob(item.file);
     const canvas = document.createElement('canvas');
 
@@ -91,12 +98,14 @@ export async function exportAllPhotos(
       await renderWatermarkedCanvas(photoImg, watermark, settings, canvas, {
         targetWidth: photoImg.naturalWidth,
         targetHeight: photoImg.naturalHeight,
-        fillOpaqueBackground: isJpg,
+        fillOpaqueBackground: asJpeg,
         preloadedPngWatermark,
       });
 
-      const outBlob = await canvasToBlob(canvas, mime, quality);
-      const outName = deduplicateFilename(item.name, ext, usedNames);
+      const cover = await canvasToBlob(canvas, mime, asJpeg ? 0.98 : undefined);
+      const outBlob = motion ? await rebuildOppoMotionPhoto(cover, item.file, motion) : cover;
+      if (motion) motionPhotoCount++;
+      const outName = deduplicateFilename(item.name, asJpeg ? 'jpg' : 'png', usedNames);
       exportedFiles.push(new File([outBlob], outName, { type: mime }));
     } finally {
       // Immediately release backing store memory to prevent mobile Safari/Chrome OOM
@@ -114,6 +123,7 @@ export async function exportAllPhotos(
       singleFilename: singleFile.name,
       format: settings.exportFormat,
       count: 1,
+      motionPhotoCount,
     };
   }
 
@@ -131,6 +141,7 @@ export async function exportAllPhotos(
     zipFilename,
     format: settings.exportFormat,
     count: exportedFiles.length,
+    motionPhotoCount,
   };
 }
 
