@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import { rebuildOppoMotionPhoto } from './oppoMotionPhoto';
 import type {
   AppSettings,
@@ -27,6 +26,14 @@ function buildZipTimestamp(): string {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
 
+export async function downloadZip(files: File[]): Promise<void> {
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  for (const file of files) zip.file(file.name, file);
+  const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+  triggerBlobDownload(blob, `印记水印_${buildZipTimestamp()}.zip`);
+}
+
 function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
@@ -41,7 +48,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality?: number)
 }
 
 function deduplicateFilename(rawName: string, ext: string, used: Set<string>): string {
-  const base = rawName.replace(/\.[^.]+$/, '').trim() || 'photo';
+  const base = rawName.replace(/\.[^.]+$/, '').replace(/[\\/<>:"|?*]/g, '_').trim() || 'photo';
   let candidate = `${base}_印记.${ext}`;
   let idx = 2;
   while (used.has(candidate.toLowerCase())) {
@@ -117,50 +124,11 @@ export async function exportAllPhotos(
   if (exportedFiles.length === 1) {
     const singleFile = exportedFiles[0];
     triggerBlobDownload(singleFile, singleFile.name);
-    return {
-      files: exportedFiles,
-      singleBlob: singleFile,
-      singleFilename: singleFile.name,
-      format: settings.exportFormat,
-      count: 1,
-      motionPhotoCount,
-    };
   }
-
-  const zip = new JSZip();
-  for (const f of exportedFiles) {
-    zip.file(f.name, f, { compression: 'STORE' });
-  }
-  const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
-  const zipFilename = `印记水印_${buildZipTimestamp()}.zip`;
-  triggerBlobDownload(zipBlob, zipFilename);
 
   return {
     files: exportedFiles,
-    zipBlob,
-    zipFilename,
     format: settings.exportFormat,
-    count: exportedFiles.length,
     motionPhotoCount,
   };
-}
-
-export function canShareFilesToAlbum(files: File[]): boolean {
-  try {
-    if (typeof navigator === 'undefined') return false;
-    if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false;
-    return navigator.canShare({ files });
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Must be called synchronously from a fresh user tap event handler without prior await!
- */
-export function shareFilesToAlbum(files: File[]): Promise<void> {
-  return navigator.share({
-    files,
-    title: '印记 · 水印工坊导出',
-  });
 }

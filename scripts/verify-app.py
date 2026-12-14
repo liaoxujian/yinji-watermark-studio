@@ -10,9 +10,9 @@ import http.server
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(r"D:\石龙仔工作区\yinji-watermark-studio")
+ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 SHOTS = ROOT / "shots"
 SHOTS.mkdir(exist_ok=True)
@@ -99,7 +99,12 @@ def main():
         assets = create_test_assets(Path(tmp))
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch(channel="msedge", headless=True)
+                executable = os.environ.get("YINJI_TEST_CHROMIUM")
+                browser = p.chromium.launch(
+                    executable_path=executable,
+                    channel="msedge" if os.name == "nt" and not executable else None,
+                    headless=True,
+                )
                 context = browser.new_context(
                     viewport={"width": 390, "height": 844},
                     device_scale_factor=2,
@@ -108,8 +113,17 @@ def main():
                     accept_downloads=True,
                 )
                 page = context.new_page()
+                # The export regression suite runs without network access to hosted fonts.
+                page.route("https://fonts.googleapis.com/**", lambda route: route.fulfill(content_type="text/css", body=""))
                 page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
                 page.on("pageerror", lambda e: console_errors.append(str(e)))
+                # Swap the native picker for OPFS and exercise real browser file handles.
+                page.add_init_script("""(() => {
+                  window.showDirectoryPicker = async () => {
+                    if (!navigator.userActivation.isActive) throw new Error('Picker lost its click');
+                    return navigator.storage.getDirectory();
+                  };
+                })()""")
 
                 # 1. Fresh first launch: 0 preset watermarks, 0 overflow
                 page.goto(base_url, wait_until="networkidle")
@@ -187,9 +201,53 @@ def main():
                 assert page.locator("#opacity-slider").input_value() == "95"
                 report["checks"]["clearAndReimportMemory"] = True
 
-                # 6. Export Batch ZIP as PNG -> inspect actual ZIP & pixel dimensions with Pillow!
+                # 6. Batch rendering offers real image files before any ZIP is created.
+                batch_downloads = []
+
+                def record_batch_download(download):
+                    batch_downloads.append(download)
+
+                page.on("download", record_batch_download)
+                page.locator(".export-btn").click()
+                expect(page.get_by_role("dialog", name="导出完成")).to_be_visible()
+                assert not batch_downloads, "Batch rendering downloaded a ZIP automatically"
+                page.evaluate("""async () => {
+                  const dir = await navigator.storage.getDirectory();
+                  const handle = await dir.getFileHandle('ipoh_street_landscape_印记.png', {create: true});
+                  const writable = await handle.createWritable();
+                  await writable.write('existing photo');
+                  await writable.close();
+                }""")
+                page.get_by_role("button", name="批量保存到照片文件夹").click()
+                expect(page.get_by_role("status")).to_have_text("已写入全部 3 张。可在相册或所选文件夹中查看。")
+                folder_result = page.evaluate("""async () => {
+                  const dir = await navigator.storage.getDirectory();
+                  const result = {};
+                  for (const name of [
+                    'ipoh_street_landscape_印记_2.png', 'kopitiam_portrait_印记.png', 'karst_cave_2400_印记.png'
+                  ]) {
+                    const file = await (await dir.getFileHandle(name)).getFile();
+                    const bitmap = await createImageBitmap(file);
+                    result[name] = [bitmap.width, bitmap.height];
+                    bitmap.close();
+                  }
+                  const oldFile = await (await dir.getFileHandle('ipoh_street_landscape_印记.png')).getFile();
+                  result.preservedExisting = (await oldFile.text()) === 'existing photo';
+                  return result;
+                }""")
+                assert folder_result == {
+                    "ipoh_street_landscape_印记_2.png": [1600, 1200],
+                    "kopitiam_portrait_印记.png": [1200, 1800],
+                    "karst_cave_2400_印记.png": [2400, 1600],
+                    "preservedExisting": True,
+                }
+                assert not batch_downloads, "Folder saving used the download manager"
+                page.remove_listener("download", record_batch_download)
+                report["checks"]["batchFolderOriginalPixels"] = folder_result
+
+                # ZIP remains available as an explicitly requested backup.
                 with page.expect_download(timeout=30000) as dl_png_info:
-                    page.locator(".export-btn").click()
+                    page.get_by_role("button", name="下载 ZIP 备份").click()
                 dl_png = dl_png_info.value
                 png_zip_path = Path(tmp) / dl_png.suggested_filename
                 dl_png.save_as(str(png_zip_path))
@@ -215,8 +273,10 @@ def main():
                 page.wait_for_timeout(200)
                 page.get_by_role("radio", name="原画 JPG").click()
                 page.wait_for_timeout(200)
+                page.locator(".export-btn").click()
+                expect(page.get_by_role("dialog", name="导出完成")).to_be_visible()
                 with page.expect_download(timeout=30000) as dl_jpg_info:
-                    page.locator(".export-btn").click()
+                    page.get_by_role("button", name="下载 ZIP 备份").click()
                 dl_jpg = dl_jpg_info.value
                 jpg_zip_path = Path(tmp) / dl_jpg.suggested_filename
                 dl_jpg.save_as(str(jpg_zip_path))

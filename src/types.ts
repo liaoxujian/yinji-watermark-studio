@@ -44,11 +44,6 @@ export interface ExportProgress {
 
 export interface ExportResult {
   files: File[];
-  zipBlob?: Blob;
-  zipFilename?: string;
-  singleBlob?: Blob;
-  singleFilename?: string;
   format: ExportFormat;
-  count: number;
   motionPhotoCount: number;
 }
